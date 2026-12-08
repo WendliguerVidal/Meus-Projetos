@@ -175,6 +175,10 @@ function NavItem({
   return (
     <Link
       href={href}
+      // Os links do menu ficam sempre visíveis na tela — sem isso, o Next.js pré-busca
+      // (prefetch) todas as rotas do menu em todo carregamento de página, gerando
+      // invocações de função na Vercel à toa para rotas que o usuário pode nunca abrir.
+      prefetch={false}
       title={collapsed ? label : undefined}
       className={cn(
         "group relative mb-0.5 flex items-center gap-3 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
