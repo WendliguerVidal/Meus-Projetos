@@ -94,6 +94,7 @@ export function UserFormDialog({
           <div className="space-y-1.5">
             <Label htmlFor="password">{isEditing ? "Nova Senha (opcional)" : "Senha"}</Label>
             <Input id="password" type="password" {...register("password")} />
+            <p className="text-xs text-muted-foreground">Mínimo de 10 caracteres.</p>
             {errors.password && <p className="text-xs text-destructive">{errors.password.message}</p>}
           </div>
 

@@ -1,7 +1,7 @@
 "use server";
 
 import { AuthError } from "next-auth";
-import { signIn } from "@/lib/auth";
+import { signIn, ACCOUNT_LOCKED_MESSAGE } from "@/lib/auth";
 
 // ---------------------------------------------------------------------------
 // `redirect: false` (em vez de `redirectTo: "/"`) é proposital: um redirect feito aqui
@@ -27,6 +27,9 @@ export async function loginAction(
     return { error: null, ok: true };
   } catch (err) {
     if (err instanceof AuthError) {
+      if (err.message.startsWith(ACCOUNT_LOCKED_MESSAGE)) {
+        return { error: "Muitas tentativas de login. Aguarde alguns minutos e tente novamente." };
+      }
       return { error: "E-mail ou senha inválidos." };
     }
     throw err;
