@@ -1,12 +1,21 @@
+import crypto from "crypto";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 
-async function main() {
-  console.log("Seeding banco de dados...");
+// Este seed é só para ambiente local/dev (popula usuários e processos de EXEMPLO para
+// testar a interface) — NUNCA rode contra o banco de produção. Antes, a senha dos
+// usuários de teste era fixa ("123456") e ficava documentada em texto puro no
+// README.md de um repositório público — qualquer pessoa na internet podia ler. Agora é
+// sempre gerada aleatoriamente (ou lida de SEED_PASSWORD, se você quiser escolher uma
+// fixa só para o seu ambiente local) e só aparece impressa no terminal de quem rodou.
+const seedPassword = process.env.SEED_PASSWORD || crypto.randomBytes(9).toString("base64url");
 
-  const passwordHash = await bcrypt.hash("123456", 10);
+async function main() {
+  console.log("Seeding banco de dados (ambiente local/dev — NUNCA rode isto contra produção)...");
+
+  const passwordHash = await bcrypt.hash(seedPassword, 10);
 
   const admin = await prisma.user.upsert({
     where: { email: "admin@crm.com" },
@@ -209,7 +218,7 @@ async function main() {
   }
 
   console.log("Seed concluído.");
-  console.log("Usuários de teste (senha: 123456):");
+  console.log(`Usuários de teste (senha gerada para este ambiente: ${seedPassword}):`);
   console.log(` - ${admin.email} (ADMIN, todos os estados)`);
   console.log(` - ${userMG.email} (USER, MG/SP)`);
   console.log(` - ${userRJ.email} (USER, RJ/ES)`);

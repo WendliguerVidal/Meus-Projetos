@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, requireAdmin, assertCanAccessState, stateScopeWhere } from "@/lib/rbac";
+import { requireUser, requireAdmin, assertCanAccessState, stateScopeWhere, SAFE_USER_SELECT } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import {
   dealSchema,
@@ -15,6 +15,10 @@ import {
 import type { Prisma } from "@prisma/client";
 import type { DealWithRelations } from "@/types";
 import { toFriendlyErrorMessage, type ActionResult } from "@/lib/action-errors";
+
+// Teto de segurança — não muda o que aparece hoje (o volume real está bem abaixo
+// disso), só evita que a consulta cresça sem limite daqui a alguns anos de uso.
+const MAX_DEALS_RESULT = 2000;
 
 export type DealFilters = {
   category?: DealCategory;
@@ -67,12 +71,13 @@ export async function listDeals(filters?: DealFilters) {
   const deals = await prisma.deal.findMany({
     where,
     include: {
-      createdBy: true,
-      assignedTo: true,
+      createdBy: { select: SAFE_USER_SELECT },
+      assignedTo: { select: SAFE_USER_SELECT },
       items: { orderBy: { createdAt: "asc" } },
       _count: { select: { notes: true, reminders: true, attachments: true } },
     },
     orderBy: { updatedAt: "desc" },
+    take: MAX_DEALS_RESULT,
   });
   return deals as unknown as DealWithRelations[];
 }
@@ -81,7 +86,11 @@ export async function getDeal(id: string) {
   const user = await requireUser();
   const deal = await prisma.deal.findUniqueOrThrow({
     where: { id },
-    include: { createdBy: true, assignedTo: true, items: { orderBy: { createdAt: "asc" } } },
+    include: {
+      createdBy: { select: SAFE_USER_SELECT },
+      assignedTo: { select: SAFE_USER_SELECT },
+      items: { orderBy: { createdAt: "asc" } },
+    },
   });
   assertCanAccessState(user, deal.state);
   return deal as unknown as DealWithRelations;

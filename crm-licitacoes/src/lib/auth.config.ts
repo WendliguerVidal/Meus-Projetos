@@ -35,6 +35,7 @@ export const authConfig = {
         session.user.id = token.id as string;
         session.user.role = (token.role as "ADMIN" | "USER") ?? "USER";
         session.user.allowedStates = (token.allowedStates as string[]) ?? [];
+        session.user.active = token.active !== false;
       }
       return session;
     },

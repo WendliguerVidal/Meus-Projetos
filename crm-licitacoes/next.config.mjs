@@ -21,6 +21,23 @@ const nextConfig = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // Headers de segurança HTTP padrão — não incluem Content-Security-Policy de
+  // propósito: uma CSP mal configurada quebra scripts/estilos do próprio Next.js, e
+  // configurar uma corretamente exige um levantamento à parte (nonce por requisição
+  // etc.), fora do escopo desta correção pontual.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+        ],
+      },
+    ];
+  },
 };
 
 export default nextConfig;
