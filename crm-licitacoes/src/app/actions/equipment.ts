@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import sharp from "sharp";
 import { prisma } from "@/lib/prisma";
 import { requireUser, requireAdmin } from "@/lib/rbac";
 import {
@@ -26,6 +27,28 @@ export type { ActionResult };
 // armazenamento como data URL (base64 infla ~33% o payload) dentro da margem de payload
 // de Serverless Functions da Vercel (plano Hobby, ~4.5MB).
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
+
+/** Redimensiona/recomprime fotos de equipamento antes de salvar — reduz bastante o
+ * tamanho do arquivo (fotos de celular saem de alguns MB para poucas centenas de KB),
+ * sem perda perceptível: no sistema, essa foto só é usada em miniatura/baixada (nunca
+ * exibida em zoom) e na Proposta Comercial, onde entra numa caixa de tamanho fixo
+ * (ver proposal-document.tsx) — a resolução de origem não importa além de um certo
+ * ponto. Nunca aplicado à Ficha Técnica (PDF/doc) nem a um tipo que não seja imagem;
+ * se a compressão falhar por qualquer motivo, mantém o arquivo original (upload nunca
+ * quebra por causa disso). */
+async function compressEquipmentPhoto(buffer: Buffer): Promise<{ buffer: Buffer; fileType: string } | null> {
+  try {
+    const resized = await sharp(buffer)
+      .rotate() // respeita a orientação EXIF antes de descartá-la
+      .resize({ width: 1600, height: 1600, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 82, mozjpeg: true })
+      .toBuffer();
+    return { buffer: resized, fileType: "image/jpeg" };
+  } catch (err) {
+    console.error("[equipment] compressEquipmentPhoto falhou, mantendo arquivo original:", err);
+    return null;
+  }
+}
 
 export async function listEquipment() {
   await requireUser();
@@ -173,13 +196,22 @@ export async function uploadEquipmentFile(formData: FormData): Promise<ActionRes
 
     await prisma.equipment.findUniqueOrThrow({ where: { id: equipmentId } });
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    let buffer: Buffer = Buffer.from(await file.arrayBuffer());
+    let fileType = file.type || "application/octet-stream";
+
+    if (category === "FOTO" && fileType.startsWith("image/")) {
+      const compressed = await compressEquipmentPhoto(buffer);
+      if (compressed) {
+        buffer = compressed.buffer;
+        fileType = compressed.fileType;
+      }
+    }
+
     const base64 = buffer.toString("base64");
-    const fileType = file.type || "application/octet-stream";
     const fileUrl = `data:${fileType};base64,${base64}`;
 
     const created = await prisma.equipmentFile.create({
-      data: { equipmentId, category, fileName: file.name, fileUrl, fileType, size: file.size },
+      data: { equipmentId, category, fileName: file.name, fileUrl, fileType, size: buffer.length },
     });
 
     revalidatePath("/equipamentos");
