@@ -6,6 +6,9 @@ declare module "next-auth" {
       id: string;
       role: "ADMIN" | "USER";
       allowedStates: string[];
+      /** false quando o usuário foi desativado ou excluído desde o login (ver
+       * requireUser() em rbac.ts, que recusa a ação nesse caso). */
+      active: boolean;
     } & DefaultSession["user"];
   }
 
@@ -20,5 +23,6 @@ declare module "next-auth/jwt" {
     id?: string;
     role?: "ADMIN" | "USER";
     allowedStates?: string[];
+    active?: boolean;
   }
 }

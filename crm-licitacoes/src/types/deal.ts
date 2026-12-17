@@ -218,7 +218,9 @@ export const moveDealSchema = z.object({
 export const userSchema = z.object({
   name: z.string().min(2).max(120),
   email: z.string().email(),
-  password: z.string().min(6).optional(),
+  // Só vale para senha NOVA (criação de usuário ou troca) — não afeta quem já tem uma
+  // senha mais curta salva, essa continua funcionando para login normalmente.
+  password: z.string().min(10, "Mínimo de 10 caracteres").optional(),
   role: z.enum(["ADMIN", "USER"]),
   allowedStates: z.array(z.enum(BRAZIL_STATES)).default([]),
   active: z.boolean().default(true),

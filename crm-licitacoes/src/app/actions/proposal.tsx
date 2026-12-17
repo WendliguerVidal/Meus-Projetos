@@ -41,7 +41,18 @@ function normalizeModel(value: string): string {
   return stripAccents(value.trim().toLowerCase()).replace(/[^a-z0-9]+/g, "");
 }
 
-/** Encontra o equipamento do Cadastro de Máquinas correspondente a um item do processo.
+type EquipmentMatchCandidate = { id: string; object: string; model: string | null };
+
+/** Lista leve (id/objeto/modelo) de todo o Cadastro de Equipamentos, para casar contra
+ * os itens do processo — buscada UMA VEZ por geração/consulta de sugestões (antes era
+ * refeita a cada item do processo dentro de findMatchingEquipment: um processo com 10
+ * itens lia a tabela inteira 10 vezes). */
+async function fetchAllEquipmentForMatching(): Promise<EquipmentMatchCandidate[]> {
+  return prisma.equipment.findMany({ select: { id: true, object: true, model: true } });
+}
+
+/** Encontra, dentro da lista já carregada, o equipamento do Cadastro de Máquinas
+ * correspondente a um item do processo (função pura, sem acesso a banco).
  *
  * O Modelo é tentado PRIMEIRO, antes do Objeto: no formulário do processo (ver
  * deal-form.tsx) o campo Modelo normalmente vem escolhido de uma sugestão vinda do
@@ -51,18 +62,20 @@ function normalizeModel(value: string): string {
  * antes) fazia a busca falhar mesmo com o Modelo batendo certinho, perdendo a foto na
  * proposta. Só cai para a busca por Objeto quando não há Modelo informado ou nenhum
  * equipamento tem esse Modelo cadastrado. */
-async function findMatchingEquipment(object: string, model: string | null) {
-  const all = await prisma.equipment.findMany({ select: { id: true, object: true, model: true } });
-
+function findMatchingEquipment(
+  all: EquipmentMatchCandidate[],
+  object: string,
+  model: string | null
+): EquipmentMatchCandidate | null {
   if (model && model.trim()) {
     const modelNorm = normalizeModel(model);
     const modelMatches = all.filter((c) => c.model && normalizeModel(c.model) === modelNorm);
-    if (modelMatches.length === 1) return modelMatches[0];
+    if (modelMatches.length === 1) return modelMatches[0] ?? null;
     if (modelMatches.length > 1) {
       // Mais de um equipamento com o mesmo Modelo (raro) — prioriza o que também bate o
       // Objeto; sem isso, usa o primeiro mesmo.
       const objNorm = normalize(object);
-      return modelMatches.find((c) => normalize(c.object) === objNorm) ?? modelMatches[0];
+      return modelMatches.find((c) => normalize(c.object) === objNorm) ?? modelMatches[0] ?? null;
     }
   }
 
@@ -100,30 +113,37 @@ export async function getProposalDefaults(dealId: string): Promise<ActionResult<
       return { success: false, error: "Adicione ao menos um item ao processo antes de gerar a proposta." };
     }
 
-    const items: ProposalItemDefault[] = [];
-    for (const item of deal.items) {
-      const matched = await findMatchingEquipment(item.object, item.model);
-      let suggestedDescriptiveText = "";
-      let photoCount = 0;
+    // Casa cada item do processo contra a lista leve (1 consulta para o processo
+    // inteiro, não uma por item — ver findMatchingEquipment) e só então busca, numa
+    // segunda consulta em lote, os detalhes (características/fotos) só dos equipamentos
+    // que de fato casaram com algum item.
+    const allEquipment = await fetchAllEquipmentForMatching();
+    const matchedByItem = deal.items.map((item) => ({
+      item,
+      matched: findMatchingEquipment(allEquipment, item.object, item.model),
+    }));
+    const matchedIds = [...new Set(matchedByItem.map((m) => m.matched?.id).filter((id): id is string => !!id))];
 
-      if (matched) {
-        const full = await prisma.equipment.findUnique({
-          where: { id: matched.id },
+    const equipmentDetails = matchedIds.length
+      ? await prisma.equipment.findMany({
+          where: { id: { in: matchedIds } },
           include: {
             fields: { orderBy: { order: "asc" } },
             files: { where: { category: "FOTO" }, select: { id: true } },
           },
-        });
-        if (full) {
-          suggestedDescriptiveText = buildDescriptiveText(full.fields);
-          photoCount = full.files.length;
-        }
-      }
+        })
+      : [];
+    const detailsById = new Map(equipmentDetails.map((e) => [e.id, e]));
+
+    const items: ProposalItemDefault[] = matchedByItem.map(({ item, matched }) => {
+      const full = matched ? detailsById.get(matched.id) : undefined;
+      const suggestedDescriptiveText = full ? buildDescriptiveText(full.fields) : "";
+      const photoCount = full ? full.files.length : 0;
 
       const total = item.negotiatedValue ?? item.estimatedValue ?? 0;
       const unit = item.quantity > 0 ? total / item.quantity : total;
 
-      items.push({
+      return {
         dealItemId: item.id,
         object: item.object,
         model: item.model,
@@ -133,8 +153,8 @@ export async function getProposalDefaults(dealId: string): Promise<ActionResult<
         suggestedDescriptiveText,
         matchedEquipmentId: matched?.id ?? null,
         photoCount,
-      });
-    }
+      };
+    });
 
     return {
       success: true,
@@ -174,36 +194,46 @@ export async function generateProposalPdf(
     assertCanAccessState(user, deal.state);
 
     const itemsById = new Map(deal.items.map((it) => [it.id, it]));
-    const documentItems: ProposalDocumentItem[] = [];
+    const validInputs = data.items
+      .map((itemInput) => ({ itemInput, dealItem: itemsById.get(itemInput.dealItemId) }))
+      .filter((x): x is { itemInput: (typeof data.items)[number]; dealItem: (typeof deal.items)[number] } => !!x.dealItem);
 
-    for (const itemInput of data.items) {
-      const dealItem = itemsById.get(itemInput.dealItemId);
-      if (!dealItem) continue;
+    // Mesma lógica de getProposalDefaults: casa cada item em memória contra 1 consulta
+    // só, depois busca fotos/características em lote (2 consultas no total, não 2 por
+    // item) só dos equipamentos que casaram com algum item da proposta.
+    const allEquipment = await fetchAllEquipmentForMatching();
+    const matchedByItem = validInputs.map((x) => ({
+      ...x,
+      matched: findMatchingEquipment(allEquipment, x.dealItem.object, x.dealItem.model),
+    }));
+    const matchedIds = [...new Set(matchedByItem.map((m) => m.matched?.id).filter((id): id is string => !!id))];
 
-      const matched = await findMatchingEquipment(dealItem.object, dealItem.model);
-      let photos: string[] = [];
-      let specFields: { label: string; value: string }[] = [];
-      if (matched) {
-        const [files, fields] = await Promise.all([
+    const [allFiles, allFields] = matchedIds.length
+      ? await Promise.all([
           prisma.equipmentFile.findMany({
-            where: { equipmentId: matched.id, category: "FOTO" },
+            where: { equipmentId: { in: matchedIds }, category: "FOTO" },
             orderBy: { uploadedAt: "asc" },
-            take: 4,
-            select: { fileUrl: true },
+            select: { equipmentId: true, fileUrl: true },
           }),
           prisma.equipmentField.findMany({
-            where: { equipmentId: matched.id },
+            where: { equipmentId: { in: matchedIds } },
             orderBy: { order: "asc" },
-            select: { label: true, value: true },
+            select: { equipmentId: true, label: true, value: true },
           }),
-        ]);
-        photos = files.map((f) => f.fileUrl);
-        specFields = fields
-          .filter((f): f is { label: string; value: string } => !!f.value?.trim())
-          .map((f) => ({ label: f.label, value: f.value }));
-      }
+        ])
+      : [[], []];
 
-      documentItems.push({
+    const documentItems: ProposalDocumentItem[] = matchedByItem.map(({ itemInput, dealItem, matched }) => {
+      const photos = matched
+        ? allFiles.filter((f) => f.equipmentId === matched.id).slice(0, 4).map((f) => f.fileUrl)
+        : [];
+      const specFields = matched
+        ? allFields
+            .filter((f): f is typeof f & { value: string } => f.equipmentId === matched.id && !!f.value?.trim())
+            .map((f) => ({ label: f.label, value: f.value }))
+        : [];
+
+      return {
         object: dealItem.object,
         model: dealItem.model,
         quantity: dealItem.quantity,
@@ -212,8 +242,8 @@ export async function generateProposalPdf(
         descriptiveText: itemInput.descriptiveText || "",
         photos,
         specFields,
-      });
-    }
+      };
+    });
 
     if (documentItems.length === 0) {
       return { success: false, error: "Nenhum item válido para gerar a proposta." };

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, assertCanAccessState } from "@/lib/rbac";
+import { requireUser, assertCanAccessState, SAFE_USER_SELECT } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { noteSchema } from "@/types/deal";
 
@@ -13,7 +13,7 @@ export async function listNotes(dealId: string) {
 
   return prisma.note.findMany({
     where: { dealId },
-    include: { user: true },
+    include: { user: { select: SAFE_USER_SELECT } },
     orderBy: { createdAt: "desc" },
   });
 }
@@ -27,7 +27,7 @@ export async function addNote(input: { dealId: string; text: string }) {
 
   const note = await prisma.note.create({
     data: { dealId: data.dealId, userId: user.id, text: data.text },
-    include: { user: true },
+    include: { user: { select: SAFE_USER_SELECT } },
   });
 
   await logAudit({ dealId: data.dealId, userId: user.id, action: "Adicionou uma observação" });

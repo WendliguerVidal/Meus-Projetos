@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUser, assertCanAccessState, stateScopeWhere } from "@/lib/rbac";
+import { requireUser, assertCanAccessState, stateScopeWhere, SAFE_USER_SELECT } from "@/lib/rbac";
 import { logAudit } from "@/lib/audit";
 import { reminderSchema, reminderStatusSchema, updateReminderSchema } from "@/types/deal";
 
@@ -13,7 +13,7 @@ export async function listReminders(dealId: string) {
 
   return prisma.reminder.findMany({
     where: { dealId },
-    include: { assignedTo: true },
+    include: { assignedTo: { select: SAFE_USER_SELECT } },
     orderBy: { dueDate: "asc" },
   });
 }
@@ -33,7 +33,7 @@ export async function listTodayReminders() {
       assignedToId: user.id,
       deal: stateScopeWhere(user),
     },
-    include: { deal: true, assignedTo: true },
+    include: { deal: true, assignedTo: { select: SAFE_USER_SELECT } },
     orderBy: { dueDate: "asc" },
   });
 }
@@ -58,7 +58,7 @@ export async function createReminder(input: {
         description: data.description,
         dueDate: new Date(data.dueDate),
       },
-      include: { assignedTo: true },
+      include: { assignedTo: { select: SAFE_USER_SELECT } },
     });
 
     await logAudit({ dealId: data.dealId, userId: user.id, action: `Criou lembrete: "${data.description}"` });
@@ -96,7 +96,7 @@ export async function updateReminder(input: {
         description: data.description,
         dueDate: new Date(data.dueDate),
       },
-      include: { assignedTo: true },
+      include: { assignedTo: { select: SAFE_USER_SELECT } },
     });
 
     await logAudit({ dealId: existing.dealId, userId: user.id, action: `Editou lembrete: "${data.description}"` });
@@ -141,7 +141,7 @@ export async function setReminderStatus(input: { id: string; status: "PENDING" |
   const reminder = await prisma.reminder.update({
     where: { id: data.id },
     data: { status: data.status },
-    include: { assignedTo: true },
+    include: { assignedTo: { select: SAFE_USER_SELECT } },
   });
 
   await logAudit({
