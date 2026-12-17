@@ -6,7 +6,8 @@ import { UrgencyBadge } from "@/components/ui/urgency-badge";
 import { formatBytes, formatDateTime, formatDate } from "@/lib/utils";
 import { getDocumentUrgency } from "@/lib/urgency";
 import { useIsAdmin } from "@/hooks/use-is-admin";
-import type { DocumentFileItem } from "@/types/document";
+import { useDownloadDocumentFile } from "@/hooks/use-documents";
+import type { DocumentFileListItem } from "@/types/document";
 
 function iconForFileType(fileType: string) {
   if (fileType.startsWith("image/")) return ImageIcon;
@@ -23,21 +24,27 @@ export function DocumentFileRow({
   onEdit,
   onDelete,
 }: {
-  file: DocumentFileItem;
+  file: DocumentFileListItem;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   const Icon = iconForFileType(file.fileType);
   const urgency = getDocumentUrgency(file.expiryDate);
   const isAdmin = useIsAdmin();
+  const { mutate: download, isPending: downloading } = useDownloadDocumentFile();
 
   return (
     <div className="flex items-start gap-3 rounded-md border p-3">
       <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1 space-y-1">
-        <a href={file.url} download={file.name} className="block truncate text-sm font-medium hover:underline">
+        <button
+          type="button"
+          onClick={() => download(file.id)}
+          disabled={downloading}
+          className="block w-full truncate text-left text-sm font-medium hover:underline disabled:opacity-60"
+        >
           {file.name}
-        </a>
+        </button>
         <p className="text-xs text-muted-foreground">
           {formatBytes(file.size)} · Enviado em {formatDateTime(file.createdAt)}
         </p>

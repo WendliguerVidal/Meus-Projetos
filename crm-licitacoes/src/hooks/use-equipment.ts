@@ -10,8 +10,10 @@ import {
   deleteEquipment,
   uploadEquipmentFile,
   deleteEquipmentFile,
+  getEquipmentFileUrl,
 } from "@/app/actions/equipment";
 import type { EquipmentFormValues } from "@/types/equipment";
+import { triggerDataUrlDownload } from "@/lib/utils";
 
 export function useEquipmentList() {
   return useQuery({
@@ -90,6 +92,20 @@ export function useUploadEquipmentFile() {
       toast.success("Arquivo enviado.");
     },
     onError: (err: Error) => toast.error(err.message || "Erro ao enviar arquivo."),
+  });
+}
+
+/** Baixa o conteúdo de um arquivo de equipamento sob demanda — a listagem não traz mais
+ * o conteúdo de cara (ver listEquipment em actions/equipment.ts). */
+export function useDownloadEquipmentFile() {
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await getEquipmentFileUrl(id);
+      if (!result.success) throw new Error(result.error);
+      return result.data;
+    },
+    onSuccess: (data) => triggerDataUrlDownload(data.fileUrl, data.fileName),
+    onError: (err: Error) => toast.error(err.message || "Erro ao baixar arquivo."),
   });
 }
 

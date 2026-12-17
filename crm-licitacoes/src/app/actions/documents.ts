@@ -165,7 +165,22 @@ export async function getFolderDetail(id: string): Promise<DocumentFolderDetail>
     where: { id },
     include: {
       parent: { select: { id: true, name: true } },
-      files: { orderBy: { createdAt: "desc" } },
+      // Nunca `url` aqui — é o conteúdo do arquivo em base64, só necessário na hora de
+      // baixar (ver getDocumentFileUrl), não para mostrar a lista. Sem isso, abrir uma
+      // pasta transferia o conteúdo de TODOS os arquivos dela de uma vez.
+      files: {
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          name: true,
+          fileType: true,
+          size: true,
+          folderId: true,
+          expiryDate: true,
+          notes: true,
+          createdAt: true,
+        },
+      },
       subfolders: { include: folderInclude, orderBy: { name: "asc" } },
     },
   });
@@ -180,6 +195,22 @@ export async function getFolderDetail(id: string): Promise<DocumentFolderDetail>
     subfolders: folder.subfolders.map(summarize),
     files: folder.files,
   };
+}
+
+/** Busca o conteúdo (data URL) de UM arquivo, sob demanda — só quando o usuário clica
+ * para baixar (ver DocumentFileRow). getFolderDetail nunca traz isso. */
+export async function getDocumentFileUrl(id: string): Promise<ActionResult<{ url: string; name: string }>> {
+  try {
+    await requireUser();
+    const file = await prisma.documentFile.findUniqueOrThrow({
+      where: { id },
+      select: { url: true, name: true },
+    });
+    return { success: true, data: file };
+  } catch (err) {
+    console.error("[documents] getDocumentFileUrl falhou:", err);
+    return { success: false, error: toFriendlyErrorMessage(err) };
+  }
 }
 
 /** Upload de arquivo via FormData (Server Action) — arquivo é armazenado como data URL,
