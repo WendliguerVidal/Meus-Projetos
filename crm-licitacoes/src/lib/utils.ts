@@ -109,3 +109,17 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/** Dispara o download de um arquivo já em mãos como data URL completa
+ * ("data:mime;base64,...") — usado depois de buscar o arquivo sob demanda (ver
+ * actions/attachments.ts, actions/documents.ts, actions/equipment.ts: as listagens não
+ * trazem mais o conteúdo do arquivo de cara, só quando o usuário realmente clica para
+ * baixar, para não gastar "Fast Origin Transfer" da Vercel à toa). Só roda no cliente. */
+export function triggerDataUrlDownload(dataUrl: string, fileName: string): void {
+  const link = document.createElement("a");
+  link.href = dataUrl;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}

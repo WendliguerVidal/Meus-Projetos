@@ -14,7 +14,7 @@ import { EditFileDialog } from "@/components/documents/edit-file-dialog";
 import { DocumentFileRow } from "@/components/documents/document-file-row";
 import { useFolderDetail, useDeleteFolder, useDeleteFile } from "@/hooks/use-documents";
 import { STATE_NAMES } from "@/types/document";
-import type { DocumentFolderSummary, DocumentFileItem } from "@/types/document";
+import type { DocumentFolderSummary, DocumentFileListItem } from "@/types/document";
 
 export default function DocumentFolderPage() {
   const router = useRouter();
@@ -29,9 +29,9 @@ export default function DocumentFolderPage() {
 
   const [newSubfolderOpen, setNewSubfolderOpen] = React.useState(false);
   const [uploadOpen, setUploadOpen] = React.useState(false);
-  const [editingFile, setEditingFile] = React.useState<DocumentFileItem | null>(null);
+  const [editingFile, setEditingFile] = React.useState<DocumentFileListItem | null>(null);
   const [pendingDeleteSubfolder, setPendingDeleteSubfolder] = React.useState<DocumentFolderSummary | null>(null);
-  const [pendingDeleteFile, setPendingDeleteFile] = React.useState<DocumentFileItem | null>(null);
+  const [pendingDeleteFile, setPendingDeleteFile] = React.useState<DocumentFileListItem | null>(null);
 
   if (isLoading) {
     return (

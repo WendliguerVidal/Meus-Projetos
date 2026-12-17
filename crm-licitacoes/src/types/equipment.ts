@@ -47,11 +47,15 @@ export const EQUIPMENT_FILE_CATEGORY_LABELS: Record<EquipmentFileCategory, strin
  * (.txt/.doc/.docx), conforme pedido para as duas categorias acima. */
 export const EQUIPMENT_FILE_ACCEPT = "image/*,.pdf,.txt,.doc,.docx";
 
+/** Metadados do arquivo, sem o conteúdo (`fileUrl`) — é o que a listagem de
+ * equipamentos traz. O conteúdo em si só é buscado sob demanda (ver
+ * getEquipmentFileUrl em actions/equipment.ts), para não gastar "Fast Origin
+ * Transfer" da Vercel toda vez que a lista de equipamentos é carregada (ex.: ao abrir
+ * o formulário de processo, que só precisa de Objeto/Modelo, nunca do arquivo). */
 export type EquipmentFileItem = {
   id: string;
   category: EquipmentFileCategory;
   fileName: string;
-  fileUrl: string;
   fileType: string;
   size: number;
   uploadedAt: Date;

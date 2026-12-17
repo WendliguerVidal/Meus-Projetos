@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useAttachments, useUploadAttachment, useDeleteAttachment } from "@/hooks/use-deal-details";
+import { useAttachments, useUploadAttachment, useDeleteAttachment, useDownloadAttachment } from "@/hooks/use-deal-details";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,6 +13,7 @@ export function AttachmentsTab({ dealId }: { dealId: string }) {
   const { data: attachments, isLoading } = useAttachments(dealId);
   const { mutate: upload, isPending: uploading } = useUploadAttachment(dealId);
   const { mutate: remove, isPending: removing } = useDeleteAttachment(dealId);
+  const { mutate: download, isPending: downloading } = useDownloadAttachment();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const isAdmin = useIsAdmin();
   const [pendingDelete, setPendingDelete] = React.useState<{ id: string; fileName: string } | null>(null);
@@ -60,9 +61,14 @@ export function AttachmentsTab({ dealId }: { dealId: string }) {
           <div key={a.id} className="flex items-center gap-3 rounded-md border p-2.5">
             <FileIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
-              <a href={a.fileUrl} download={a.fileName} className="truncate text-sm font-medium hover:underline block">
+              <button
+                type="button"
+                onClick={() => download(a.id)}
+                disabled={downloading}
+                className="block w-full truncate text-left text-sm font-medium hover:underline disabled:opacity-60"
+              >
                 {a.fileName}
-              </a>
+              </button>
               <p className="text-xs text-muted-foreground">{formatDateTime(a.uploadedAt)}</p>
             </div>
             {isAdmin && (

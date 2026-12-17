@@ -12,7 +12,9 @@ import {
   uploadFile,
   updateFile,
   deleteFile,
+  getDocumentFileUrl,
 } from "@/app/actions/documents";
+import { triggerDataUrlDownload } from "@/lib/utils";
 
 // Mesmo padrão dos hooks de Event/PDF-import: as Server Actions de mutação nunca
 // lançam — retornam { success, ... }. Os wrappers abaixo convertem uma resposta
@@ -140,6 +142,20 @@ export function useUpdateFile(folderId: string, parentId?: string | null) {
       toast.success("Documento atualizado.");
     },
     onError: (err: Error) => toast.error(err.message || "Erro ao atualizar documento."),
+  });
+}
+
+/** Baixa o conteúdo de um documento sob demanda — a listagem não traz mais o conteúdo
+ * de cara (ver getFolderDetail em actions/documents.ts). */
+export function useDownloadDocumentFile() {
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await getDocumentFileUrl(id);
+      if (!result.success) throw new Error(result.error);
+      return result.data;
+    },
+    onSuccess: (data) => triggerDataUrlDownload(data.url, data.name),
+    onError: (err: Error) => toast.error(err.message || "Erro ao baixar documento."),
   });
 }
 

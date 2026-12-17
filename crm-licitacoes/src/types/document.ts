@@ -112,6 +112,12 @@ export type DocumentFileItem = {
   createdAt: Date;
 };
 
+/** Metadados do arquivo, sem o conteúdo (`url`) — é o que a listagem de uma pasta traz
+ * (getFolderDetail). O conteúdo em si só é buscado sob demanda (getDocumentFileUrl),
+ * quando alguém clica para baixar, para não gastar "Fast Origin Transfer" da Vercel
+ * toda vez que a pasta é aberta. */
+export type DocumentFileListItem = Omit<DocumentFileItem, "url">;
+
 /** Pasta aberta (tela /documentos/[folderId]) — inclui o pai (para a trilha/breadcrumb),
  * as subpastas (vazio quando a própria pasta já é uma subpasta) e os arquivos diretos. */
 export type DocumentFolderDetail = {
@@ -122,5 +128,5 @@ export type DocumentFolderDetail = {
   parentId: string | null;
   parent: { id: string; name: string } | null;
   subfolders: DocumentFolderSummary[];
-  files: DocumentFileItem[];
+  files: DocumentFileListItem[];
 };

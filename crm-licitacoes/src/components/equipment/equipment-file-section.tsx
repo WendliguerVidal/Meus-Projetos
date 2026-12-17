@@ -4,7 +4,7 @@ import * as React from "react";
 import { File as FileIcon, FileText, Image as ImageIcon, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import { useDeleteEquipmentFile, useUploadEquipmentFile } from "@/hooks/use-equipment";
+import { useDeleteEquipmentFile, useDownloadEquipmentFile, useUploadEquipmentFile } from "@/hooks/use-equipment";
 import { useIsAdmin } from "@/hooks/use-is-admin";
 import { formatBytes, formatDateTime } from "@/lib/utils";
 import { EQUIPMENT_FILE_ACCEPT, EQUIPMENT_FILE_CATEGORY_LABELS, type EquipmentFileCategory, type EquipmentFileItem } from "@/types/equipment";
@@ -37,6 +37,7 @@ export function EquipmentFileSection({
   const isAdmin = useIsAdmin();
   const { mutate: upload, isPending: uploading } = useUploadEquipmentFile();
   const { mutate: remove, isPending: removing } = useDeleteEquipmentFile();
+  const { mutate: download, isPending: downloading } = useDownloadEquipmentFile();
   const [pendingDelete, setPendingDelete] = React.useState<{ id: string; fileName: string } | null>(null);
 
   const updatePendingDelete = (value: { id: string; fileName: string } | null) => {
@@ -88,9 +89,14 @@ export function EquipmentFileSection({
               <div key={file.id} className="flex items-center gap-2 rounded-md border p-2">
                 <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1">
-                  <a href={file.fileUrl} download={file.fileName} className="block truncate text-xs font-medium hover:underline">
+                  <button
+                    type="button"
+                    onClick={() => download(file.id)}
+                    disabled={downloading}
+                    className="block w-full truncate text-left text-xs font-medium hover:underline disabled:opacity-60"
+                  >
                     {file.fileName}
-                  </a>
+                  </button>
                   <p className="text-[11px] text-muted-foreground">
                     {formatBytes(file.size)} · {formatDateTime(file.uploadedAt)}
                   </p>

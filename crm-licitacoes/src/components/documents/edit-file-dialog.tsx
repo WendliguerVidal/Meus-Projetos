@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useUpdateFile } from "@/hooks/use-documents";
-import type { DocumentFileItem } from "@/types/document";
+import type { DocumentFileListItem } from "@/types/document";
 
 /** expiryDate é sempre meia-noite UTC do dia escolhido (ver <input type="date"> e
  * toCalendarDate em lib/utils.ts) — extraímos o dia calendário direto dos componentes
@@ -39,7 +39,7 @@ export function EditFileDialog({
   onOpenChange,
 }: {
   /** `null` fecha o modal. */
-  file: DocumentFileItem | null;
+  file: DocumentFileListItem | null;
   folderId: string;
   parentId?: string | null;
   onOpenChange: (open: boolean) => void;

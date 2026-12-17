@@ -55,7 +55,17 @@ export async function listEquipment() {
   const equipment = await prisma.equipment.findMany({
     include: {
       fields: { orderBy: { order: "asc" } },
-      files: { orderBy: { uploadedAt: "desc" } },
+      // Nunca `fileUrl` aqui — essa lista é usada em toda tela que precisa só do nome/
+      // modelo do Cadastro (ex.: sugestão de Objeto/Modelo no formulário de processo,
+      // aberto o tempo todo), não do conteúdo do arquivo. Sem esse `select`, toda foto
+      // e Ficha Técnica de todo equipamento cadastrado era transferida de novo a cada
+      // vez — o maior consumo de "Fast Origin Transfer" da Vercel encontrado no
+      // projeto. O conteúdo em si só é buscado sob demanda (getEquipmentFileUrl),
+      // quando alguém realmente clica para baixar um arquivo.
+      files: {
+        orderBy: { uploadedAt: "desc" },
+        select: { id: true, category: true, fileName: true, fileType: true, size: true, uploadedAt: true },
+      },
     },
     orderBy: { object: "asc" },
   });
@@ -63,6 +73,22 @@ export async function listEquipment() {
   // — sobrescrevemos com o union type em EquipmentWithFields, mesmo padrão de
   // listDeals/getDeal em actions/deals.ts.
   return equipment as unknown as EquipmentWithFields[];
+}
+
+/** Busca o conteúdo (data URL) de UM arquivo, sob demanda — só quando o usuário clica
+ * para baixar (ver EquipmentFileSection). A listagem (listEquipment) nunca traz isso. */
+export async function getEquipmentFileUrl(id: string): Promise<ActionResult<{ fileUrl: string; fileName: string }>> {
+  try {
+    await requireUser();
+    const file = await prisma.equipmentFile.findUniqueOrThrow({
+      where: { id },
+      select: { fileUrl: true, fileName: true },
+    });
+    return { success: true, data: file };
+  } catch (err) {
+    console.error("[equipment] getEquipmentFileUrl falhou:", err);
+    return { success: false, error: toFriendlyErrorMessage(err) };
+  }
 }
 
 /** Nomes de campos característicos já usados em algum equipamento (não os valores) —

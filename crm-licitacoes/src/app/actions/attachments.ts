@@ -15,7 +15,27 @@ export async function listAttachments(dealId: string) {
   const deal = await prisma.deal.findUniqueOrThrow({ where: { id: dealId } });
   assertCanAccessState(user, deal.state);
 
-  return prisma.attachment.findMany({ where: { dealId }, orderBy: { uploadedAt: "desc" } });
+  // Nunca `fileUrl` aqui — é o conteúdo do arquivo em base64, só necessário na hora de
+  // baixar (ver getAttachmentFileUrl), não para mostrar a lista. Sem isso, abrir a aba
+  // Anexos de um processo transferia o conteúdo de TODOS os anexos de uma vez, mesmo
+  // sem ninguém clicar para baixar nenhum.
+  return prisma.attachment.findMany({
+    where: { dealId },
+    orderBy: { uploadedAt: "desc" },
+    select: { id: true, dealId: true, fileName: true, fileType: true, uploadedAt: true },
+  });
+}
+
+/** Busca o conteúdo (data URL) de UM anexo, sob demanda — só quando o usuário clica
+ * para baixar (ver AttachmentsTab). listAttachments nunca traz isso. */
+export async function getAttachmentFileUrl(id: string) {
+  const user = await requireUser();
+  const attachment = await prisma.attachment.findUniqueOrThrow({
+    where: { id },
+    include: { deal: true },
+  });
+  assertCanAccessState(user, attachment.deal.state);
+  return { fileUrl: attachment.fileUrl, fileName: attachment.fileName };
 }
 
 /** Upload de anexo via FormData (Server Action) — arquivo é armazenado como data URL. */
